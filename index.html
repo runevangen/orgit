@@ -599,7 +599,7 @@ const COLORS = ['#4f7cff','#e5484d','#f5871f','#12b76a','#7a5af8','#0ba5ec','#d4
 const STEP = 1000;
 
 let me = null, users = [], boards = [], boardId = null, cols = [], cards = [];
-let isAdmin = false, adminChecked = false, chalStartChecked = false, chalBoard = null, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
+let chalTid = null, chalList = [], cUsers = [], isAdmin = false, adminChecked = false, chalStartChecked = false, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
 let gSort = (function () { try { return localStorage.getItem('oppg_gsort') || 'navn'; } catch (e) { return 'navn'; } })(), authMode = false, authUid = null, elements = [], gScale = (window.innerWidth >= 1000 ? 1.3 : 1), relations = [], gConf = new Set(), tableTypes = [], gView = 'plan', guests = [], program = [], tables = [], groups = [], gGrp = '', gNewGrp = '',  guestsOpen = false, gTab = 'liste', gFilter = '', gQuery = '', query = '', fPrio = '', fLabel = '', fUser = '', fDue = '', activity = [], files = [], archCols = [], onlyMine = false, dragging = false, lastDrop = 0, openCardId = null, channel = null, loadTimer = null;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -798,9 +798,7 @@ async function createBoard(navn, silent) {
 }
 async function loadBoard() {
   if (!boardId) return;
-  if (typeof chalBoard !== 'undefined' && chalBoard !== boardId) { chalOwner = null; chalBoard = boardId; }
-  const prevLogg = new Set(logg.map(x => x.id));
-  const [c, k, g, t, gr, ty, rl, el, pg, ch, lg] = await Promise.all([
+  const [c, k, g, t, gr, ty, rl, el, pg] = await Promise.all([
     sb.from('oppg_kolonner').select('*').eq('tavle_id', boardId).order('posisjon'),
     sb.from('oppg_kort').select('*').eq('tavle_id', boardId).order('posisjon'),
     sb.from('oppg_gjester').select('*').eq('tavle_id', boardId).order('opprettet'),
@@ -809,20 +807,18 @@ async function loadBoard() {
     sb.from('oppg_bordtyper').select('*').eq('tavle_id', boardId).order('plasser').order('opprettet'),
     sb.from('oppg_relasjoner').select('*').eq('tavle_id', boardId),
     sb.from('oppg_elementer').select('*').eq('tavle_id', boardId).order('opprettet'),
-    sb.from('oppg_program').select('*').eq('tavle_id', boardId),
-    sb.from('oppg_challenge').select('*').eq('tavle_id', boardId).maybeSingle(),
-    sb.from('oppg_logg').select('*').eq('tavle_id', boardId).order('dato')
+    sb.from('oppg_program').select('*').eq('tavle_id', boardId)
   ]);
   if (fail(c.error) || fail(k.error)) return;
-  if (!g.error) { const allG = g.data || []; guests = allG.filter(x => x.godkjent !== false); pending = allG.filter(x => x.godkjent === false); allG.forEach(x => { x.antall = 1; }); } if (!t.error) tables = t.data || []; if (!gr.error) groups = gr.data || []; if (!ty.error) tableTypes = ty.data || []; if (!rl.error) relations = rl.data || []; if (!el.error) elements = el.data || []; if (!pg.error) program = pg.data || []; if (!ch.error) chal = ch.data || null; if (!lg.error) { logg = lg.data || []; if (chalOpen && me && prevLogg.size) { const nye = logg.filter(x => !prevLogg.has(x.id) && x.person_id !== me.id); if (nye.length) { const x = nye[nye.length - 1]; toast('🏅 ' + cName(x.person_id) + ' logget ' + cHM(x.minutter) + (nye.length > 1 ? ' (+' + (nye.length - 1) + ' til)' : ''), 4000); } } }
+  if (!g.error) { const allG = g.data || []; guests = allG.filter(x => x.godkjent !== false); pending = allG.filter(x => x.godkjent === false); allG.forEach(x => { x.antall = 1; }); } if (!t.error) tables = t.data || []; if (!gr.error) groups = gr.data || []; if (!ty.error) tableTypes = ty.data || []; if (!rl.error) relations = rl.data || []; if (!el.error) elements = el.data || []; if (!pg.error) program = pg.data || []; 
   const allCols = c.data || []; cols = allCols.filter(x => !x.arkivert); archCols = allCols.filter(x => x.arkivert); cards = k.data || [];
   if (authMode) await loadUsers();
   await loadActivity(); await loadFiles(); await signBoardImages();
   render();
   if (guestsOpen && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#guests input, #guests select'))) renderGuests();
-  if (chalOpen) renderChal();
+  await loadChal(); if (chalOpen) renderChal();
   if (!adminChecked && authMode) { adminChecked = true; sb.rpc('oppg_er_admin').then(r => { isAdmin = r.data === true; }, () => {}); }
-  if (!chalStartChecked) { chalStartChecked = true; if (authMode && chal && !cards.length && !guests.length && !guestsOpen && !chalOpen) openChal(); }
+  if (!chalStartChecked) { chalStartChecked = true; if (authMode && chal && chalTid && !cards.length && !guests.length && !guestsOpen && !chalOpen) openChal(); }
 }
 function scheduleLoad() {
   clearTimeout(loadTimer);
@@ -1318,11 +1314,29 @@ function cStats(pid) {
   while (d >= chal.start_dato && (perDay[d] || 0) >= chal.mal_min) { streak++; d = ymd(new Date(new Date(d + 'T12:00:00').getTime() - 864e5)); }
   return { min, km, days, streak, n, avgMin: min / n, avgKm: km / n, speed: kmMin ? km / (kmMin / 60) : 0 };
 }
-const cName = pid => (users.find(u => u.id === pid) || {}).navn || 'Ukjent', cCol = pid => (users.find(u => u.id === pid) || {}).farge || '#98a2b3';
+const cName = pid => (cUsers.find(u => u.id === pid) || {}).navn || 'Ukjent', cCol = pid => (cUsers.find(u => u.id === pid) || {}).farge || '#98a2b3';
 const cAv = pid => `<div class="gav sm" style="background:${esc(cCol(pid))};color:#fff;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;font-weight:700;flex:none">${esc(cName(pid)[0] || '?')}</div>`;
 function openChal() { chalOpen = true; $('#chal').classList.remove('hidden'); if (!cMonth) cMonth = cToday().slice(0, 7); if (!cSel) cSel = cToday(); if (!cWho && me) cWho = me.id; renderChal(); updateNav(); loadChalRole(); }
 function closeChal() { if (!chalOpen) return; chalOpen = false; const el = $('#chal'); el.classList.add('hidden'); el.innerHTML = ''; updateNav(); }
-async function loadChalRole() { if (!authMode || !boardId || chalOwner !== null) return; try { const { data } = await sb.rpc('oppg_rolle', { p_tavle: boardId }); chalOwner = data === 'eier'; } catch (e) { chalOwner = false; } if (chalOpen) renderChal(); }
+async function loadChal() {
+  if (!authMode) return;
+  const prev = new Set(logg.map(x => x.id)), prevT = chalTid;
+  const { data: all, error } = await sb.from('oppg_challenge').select('*');
+  if (error) { console.error(error); return; }
+  chalList = all || [];
+  const saved = store.get('oppg_chal_tavle');
+  const pick = chalList.find(c => c.tavle_id === saved) || chalList.find(c => c.tavle_id === boardId) || chalList[0] || null;
+  chal = pick; chalTid = pick ? pick.tavle_id : boardId;
+  if (chalTid !== prevT) { chalOwner = null; cWho = ''; }
+  if (!pick) { logg = []; cUsers = users; return; }
+  const [lg, pe] = await Promise.all([sb.from('oppg_logg').select('*').eq('tavle_id', chalTid).order('dato'), sb.rpc('oppg_personer', { p_tavle: chalTid })]);
+  if (!pe.error) cUsers = pe.data || []; else cUsers = users;
+  if (!lg.error) {
+    logg = lg.data || [];
+    if (chalOpen && me && prev.size && chalTid === prevT) { const nye = logg.filter(x => !prev.has(x.id) && x.person_id !== me.id); if (nye.length) { const x = nye[nye.length - 1]; toast('🏅 ' + cName(x.person_id) + ' logget ' + cHM(x.minutter) + (nye.length > 1 ? ' (+' + (nye.length - 1) + ' til)' : ''), 4000); } }
+  }
+}
+async function loadChalRole() { if (!authMode || !chalTid || chalOwner !== null) return; try { const { data } = await sb.rpc('oppg_rolle', { p_tavle: chalTid }); chalOwner = data === 'eier'; } catch (e) { chalOwner = false; } if (chalOpen) renderChal(); }
 function renderChal() {
   const el = $('#chal'); if (!chalOpen) return;
   const head = `<div class="ghead"><h2>${esc(chal ? chal.navn : 'Challenge')}</h2>${chal ? '<button class="btn icon" id="cShare" title="Del og inviter" aria-label="Del og inviter">⤴</button>' : ''}${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
@@ -1366,7 +1380,7 @@ function cWeekHtml() {
   const w = cWeek(me.id, 0), pw = cWeek(me.id, -1);
   if (!w.n) return '';
   const diff = pw.n ? Math.round(w.avg - pw.avg) : null;
-  const ids = [...new Set([...users.map(u => u.id), ...logg.map(e => e.person_id)])].filter(id => id !== me.id && cWeek(id, 0).min);
+  const ids = [...new Set([...cUsers.map(u => u.id), ...logg.map(e => e.person_id)])].filter(id => id !== me.id && cWeek(id, 0).min);
   const top = [{ id: me.id, a: w.avg }, ...ids.map(id => ({ id, a: cWeek(id, 0).avg }))].sort((a, b) => b.a - a.a);
   const gain = ids.map(id => ({ id, g: cWeek(id, 0).avg - cWeek(id, -1).avg })).filter(x => cWeek(x.id, -1).n).sort((a, b) => b.g - a.g)[0];
   return `<div class="ccard"><h3>Denne uken <small>mandag til i dag</small></h3>
@@ -1396,7 +1410,7 @@ function cKalHtml() {
     <div class="ccard"><h3>${new Date(cSel + 'T12:00:00').toLocaleDateString('nb-NO', { weekday: 'long', day: 'numeric', month: 'long' })} <small>${cDayMin(me.id, cSel)} min</small></h3>${list.map(e => cEntryHtml(e, true)).join('') || '<p class="muted" style="margin:0">Ingenting logget denne dagen.</p>'}</div>`;
 }
 function cStillHtml() {
-  const ids = [...new Set([...users.map(u => u.id), ...logg.map(e => e.person_id)])].filter(id => cEntries(id).length || id === (me && me.id));
+  const ids = [...new Set([...cUsers.map(u => u.id), ...logg.map(e => e.person_id)])].filter(id => cEntries(id).length || id === (me && me.id));
   const rows = ids.map(id => ({ id, s: cStats(id) })).sort((a, b) => ({ snitt: b.s.avgMin - a.s.avgMin, dager: b.s.days - a.s.days, total: b.s.min - a.s.min, km: b.s.km - a.s.km })[cSort]);
   const val = s => ({ snitt: Math.round(s.avgMin) + ' min/dag', dager: s.days + ' dager', total: cHM(s.min), km: cNum(s.km) + ' km' })[cSort];
   const who = cWho && ids.includes(cWho) ? cWho : (me && me.id);
@@ -1428,7 +1442,7 @@ function editLogg(id, dato) {
     if (!d || d > t || d < chal.start_dato) return toast('Velg en dato i perioden');
     const row = { minutter, km: kmv > 0 ? Math.min(999, Math.round(kmv * 100) / 100) : null, dato: d, type: $('#lY', m).value, notat: $('#lN', m).value.trim() || null };
     if (e) { const { error } = await sb.from('oppg_logg').update(row).eq('id', e.id); if (fail(error)) return; Object.assign(e, row); }
-    else { const { data, error } = await sb.from('oppg_logg').insert({ ...row, tavle_id: boardId, person_id: me.id }).select().single(); if (fail(error)) return; logg.push(data); }
+    else { const { data, error } = await sb.from('oppg_logg').insert({ ...row, tavle_id: chalTid, person_id: me.id }).select().single(); if (fail(error)) return; logg.push(data); }
     closeModal(); cSel = d; renderChal(); toast('Lagret');
   };
 }
@@ -1445,9 +1459,9 @@ function chalSettings() {
     if (!row.start_dato) return toast('Velg første dag');
     if (row.slutt_dato && row.slutt_dato < row.start_dato) return toast('Siste dag må være etter første dag');
     if (!(row.mal_min > 0)) return toast('Skriv mål i minutter');
-    const { data, error } = await sb.from('oppg_challenge').upsert({ ...row, tavle_id: boardId }).select().single();
+    const { data, error } = await sb.from('oppg_challenge').upsert({ ...row, tavle_id: chalTid }).select().single();
     if (fail(error, 'bare eieren av tavlen kan endre challenge')) return;
-    chal = data; chalOwner = true; closeModal(); cMonth = (cToday() < chal.start_dato ? chal.start_dato : cToday()).slice(0, 7); renderChal();
+    chal = data; chalTid = data.tavle_id; store.set('oppg_chal_tavle', chalTid); chalOwner = true; closeModal(); cMonth = (cToday() < chal.start_dato ? chal.start_dato : cToday()).slice(0, 7); renderChal();
   };
 }
 function chalShare() {
