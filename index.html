@@ -742,14 +742,15 @@ function showOnboarding() {
   draw();
 }
 /* ---------- Medlemmer ---------- */
-async function showMembers() {
-  const m = showModal(`<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p style="color:var(--muted)">Laster …</p>`);
+async function showMembers(tidArg) {
+  const tid = tidArg || boardId;
+  const m = showModal(`<h2>Medlemmer: ${esc((boards.find(x => x.id === tid) || {}).navn || '')}</h2><p style="color:var(--muted)">Laster …</p>`);
   const load = async () => {
-    const { data, error } = await sb.rpc('oppg_medlemmer_liste', { p_tavle: boardId });
-    if (error) { m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p><p class="err">${esc(error.message)}</p><div class="bar"><span></span><button class="btn primary" id="mmX">Lukk</button></div>`; $('#mmX', m).onclick = closeModal; return; }
+    const { data, error } = await sb.rpc('oppg_medlemmer_liste', { p_tavle: tid });
+    if (error) { m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === tid) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p><p class="err">${esc(error.message)}</p><div class="bar"><span></span><button class="btn primary" id="mmX">Lukk</button></div>`; $('#mmX', m).onclick = closeModal; return; }
     const list = (data || []).slice().sort((a, b) => (a.ventende - b.ventende) || String(a.navn || a.epost).localeCompare(String(b.navn || b.epost), 'nb'));
     const meRow = list.find(x => x.user_id && x.user_id === authUid), iAmOwner = meRow && meRow.rolle === 'eier', ROLL = { eier: 'Eier', redaktor: 'Redaktør' };
-    m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p>
+    m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === tid) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p>
       <div style="max-height:44vh;overflow:auto">${list.map((x, i) => `<div class="grw" style="margin-bottom:6px">${x.ventende ? '<span class="gav" style="background:var(--muted)">✉</span>' : avatar({ navn: x.navn || x.epost, farge: x.farge || '#98a2b3' }, 34)}
         <div class="gname" style="cursor:default">${esc(x.navn || x.epost)}${x.user_id === authUid ? '<small>deg</small>' : ''}<br><small style="margin-left:0">${esc(x.navn ? x.epost : '')}${x.ventende ? 'Venter på innlogging · ' : x.navn ? ' · ' : ''}${ROLL[x.rolle]}</small></div>
         ${iAmOwner && !x.ventende && x.user_id !== authUid ? `<select data-mr="${x.user_id}" aria-label="Rolle" style="width:auto"><option value="redaktor" ${x.rolle === 'redaktor' ? 'selected' : ''}>Redaktør</option><option value="eier" ${x.rolle === 'eier' ? 'selected' : ''}>Eier</option></select>` : ''}
@@ -758,17 +759,17 @@ async function showMembers() {
         <div class="err" id="mmErr"></div><p style="color:var(--muted);font-size:12px;margin:0 0 8px">Ingen e-post sendes. Be personen logge inn med denne adressen, så får de tilgang til tavlen.</p><button class="btn primary" style="width:100%">Inviter</button></form>` : '<p style="color:var(--muted);font-size:13px">Bare eier kan invitere og fjerne medlemmer.</p>'}
       <div class="bar"><span></span><button class="btn" id="mmX">Lukk</button></div>`;
     $('#mmX', m).onclick = closeModal;
-    m.querySelectorAll('[data-mr]').forEach(s => s.onchange = async () => { const { error } = await sb.rpc('oppg_endre_rolle', { p_tavle: boardId, p_user: s.dataset.mr, p_rolle: s.value }); if (error) toast('Feil: ' + error.message, 6000); load(); });
+    m.querySelectorAll('[data-mr]').forEach(s => s.onchange = async () => { const { error } = await sb.rpc('oppg_endre_rolle', { p_tavle: tid, p_user: s.dataset.mr, p_rolle: s.value }); if (error) toast('Feil: ' + error.message, 6000); load(); });
     m.querySelectorAll('[data-mx]').forEach(b => b.onclick = async () => {
       const x = list[+b.dataset.mx], self = x.user_id === authUid;
       if (!confirm(self ? 'Forlate denne tavlen?' : `Fjerne ${x.navn || x.epost}?`)) return;
-      const r = x.ventende ? await sb.rpc('oppg_fjern_invitasjon', { p_tavle: boardId, p_epost: x.epost }) : await sb.rpc('oppg_fjern_medlem', { p_tavle: boardId, p_user: x.user_id });
+      const r = x.ventende ? await sb.rpc('oppg_fjern_invitasjon', { p_tavle: tid, p_epost: x.epost }) : await sb.rpc('oppg_fjern_medlem', { p_tavle: tid, p_user: x.user_id });
       if (r.error) return toast('Feil: ' + r.error.message, 6000);
       if (self) { closeModal(); await loadBoards(); await loadBoard(); } else load();
     });
     const f = $('#mmF', m); if (f) f.onsubmit = async e => {
       e.preventDefault();
-      const { error } = await sb.rpc('oppg_inviter', { p_tavle: boardId, p_epost: $('#mmE', m).value, p_rolle: $('#mmR', m).value });
+      const { error } = await sb.rpc('oppg_inviter', { p_tavle: tid, p_epost: $('#mmE', m).value, p_rolle: $('#mmR', m).value });
       if (error) { $('#mmErr', m).textContent = error.message; return; }
       toast('Invitert'); load();
     };
@@ -1351,6 +1352,7 @@ function renderChal() {
   el.innerHTML = head + body + fab;
   $('#cMe', el).onclick = meMenu; $('#cHelp', el).onclick = chalHelp;
   const st = $('#cSet', el); if (st) st.onclick = chalSettings;
+  const iv = $('#cInv', el); if (iv) iv.onclick = () => showMembers(chalTid);
   const shb = $('#cShare', el); if (shb) shb.onclick = chalShare;
   const sb2 = $('#cStart', el); if (sb2) sb2.onclick = chalSettings;
   const nb = $('#cNewBoard', el); if (nb) nb.onclick = async () => { nb.disabled = true; chalOwner = null; await createBoard('Challenge', true); chalOwner = true; cTab = 'idag'; renderChal(); chalSettings(); };
@@ -1415,7 +1417,7 @@ function cStillHtml() {
   const val = s => ({ snitt: Math.round(s.avgMin) + ' min/dag', dager: s.days + ' dager', total: cHM(s.min), km: cNum(s.km) + ' km' })[cSort];
   const who = cWho && ids.includes(cWho) ? cWho : (me && me.id);
   return `<div class="gview" style="margin-bottom:10px">${[['snitt', 'Snitt'], ['dager', 'Dager'], ['total', 'Tid'], ['km', 'Km']].map(([k, t]) => `<button class="btn ${cSort === k ? 'on' : ''}" data-csort="${k}">${t}</button>`).join('')}</div>
-    <div class="ccard" style="padding:4px 14px">${rows.map((r, i) => `<button type="button" class="crow" data-cw="${r.id}"><b style="width:18px;color:var(--muted,#667085)">${i + 1}</b>${cAv(r.id)}<span style="flex:1;min-width:0"><b>${esc(cName(r.id))}${me && r.id === me.id ? ' (deg)' : ''}</b><div class="cbar"><i style="width:${Math.min(100, r.s.avgMin / chal.mal_min * 100)}%"></i></div></span><span style="text-align:right"><b>${val(r.s)}</b><br><small class="muted">🔥 ${r.s.streak} · ${cNum(r.s.km)} km</small></span></button>`).join('') || '<p class="muted">Ingen har logget ennå.</p>'}</div>
+    ${chalOwner ? '<button class="btn primary" id="cInv" type="button" style="width:100%;margin-bottom:10px">👥 Inviter til Challenge</button>' : ''}<div class="ccard" style="padding:4px 14px">${rows.map((r, i) => `<button type="button" class="crow" data-cw="${r.id}"><b style="width:18px;color:var(--muted,#667085)">${i + 1}</b>${cAv(r.id)}<span style="flex:1;min-width:0"><b>${esc(cName(r.id))}${me && r.id === me.id ? ' (deg)' : ''}</b><div class="cbar"><i style="width:${Math.min(100, r.s.avgMin / chal.mal_min * 100)}%"></i></div></span><span style="text-align:right"><b>${val(r.s)}</b><br><small class="muted">🔥 ${r.s.streak} · ${cNum(r.s.km)} km</small></span></button>`).join('') || '<p class="muted">Ingen har logget ennå.</p>'}</div>
     ${who ? `<div class="ccard"><h3>${esc(cName(who))} <small>detaljer</small></h3>${cStatsHtml(who)}<div style="margin-top:10px">${cEntries(who).slice().sort((a, b) => b.dato.localeCompare(a.dato)).slice(0, 5).map(e => cEntryHtml(e, me && who === me.id)).join('')}</div></div>` : ''}`;
 }
 function editLogg(id, dato) {
@@ -1492,7 +1494,7 @@ function chalShare() {
   $('#shCopy', m).onclick = async () => { try { await navigator.clipboard.writeText(t.value); toast('Kopiert. Lim inn der du vil dele'); } catch (e) { t.select(); document.execCommand && document.execCommand('copy'); toast('Kopiert'); } };
   const nat = $('#shNat', m); if (!navigator.share) nat.style.display = 'none';
   nat.onclick = () => navigator.share({ title: 'Challenge', text: t.value }).catch(() => {});
-  $('#shMem', m).onclick = () => { closeModal(); showMembers(); };
+  $('#shMem', m).onclick = () => { closeModal(); showMembers(chalTid); };
   $('#shClose', m).onclick = closeModal;
 }
 let adm = null;
@@ -3077,7 +3079,7 @@ function boardMenu() {
 }
 function meMenu() {
   sheet(me.navn + (me.epost ? ' · ' + me.epost : ''), [
-    ...(authMode ? [{ label: '👥 Medlemmer og invitasjoner', fn: showMembers }] : []),
+    ...(authMode ? [{ label: '👥 Medlemmer og invitasjoner', fn: () => showMembers() }] : []),
     ...(isAdmin ? [{ label: '🛠 Admin: tilganger og brukere', fn: openAdmin }] : []),
     { label: '❓ Guide og hjelp', fn: guideMenu },
     { label: 'Arkiv', fn: showArchive },
