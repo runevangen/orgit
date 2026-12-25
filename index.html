@@ -182,6 +182,7 @@ button.chip{border:0;font:inherit;cursor:pointer;font-size:12px}
 .cbar{height:8px;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:4px}.cbar i{display:block;height:100%;background:#12b76a;border-radius:99px}
 .cheat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cheat button,.cheat div{aspect-ratio:1;border-radius:8px;border:0;display:grid;place-items:center;font:inherit;font-size:12px;color:var(--text);background:var(--bg)}.cheat button{cursor:pointer}.cheat .h1{background:#fde7c3;color:#5b3a00}.cheat .h2{background:#b7e7c9;color:#0a3d20}.cheat .h3{background:#12b76a;color:#fff}.cheat .off{opacity:.3}.cheat .sel{outline:2px solid var(--accent)}.chd{font-size:11px;color:var(--muted,#667085);text-align:center}
 .cnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cnav button{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;width:38px;height:34px;font-size:16px;cursor:pointer}
+a.btn{text-decoration:none;color:var(--text);display:inline-flex;align-items:center}
 .clive{font-size:13px;color:var(--muted,#667085);background:var(--bg);border-radius:10px;padding:8px 10px;margin:4px 0 10px}
 .gfab{opacity:.7;transition:opacity .2s;backdrop-filter:blur(3px);position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--accent);color:var(--accent-text,#fff);border:0;border-radius:999px;padding:13px 20px;font:inherit;font-weight:700;box-shadow:0 6px 18px rgba(16,24,40,.3);cursor:pointer}
 .gfab:active,.gfab:focus-visible{opacity:1}
@@ -1316,7 +1317,7 @@ function closeChal() { if (!chalOpen) return; chalOpen = false; const el = $('#c
 async function loadChalRole() { if (!authMode || !boardId || chalOwner !== null) return; try { const { data } = await sb.rpc('oppg_rolle', { p_tavle: boardId }); chalOwner = data === 'eier'; } catch (e) { chalOwner = false; } if (chalOpen) renderChal(); }
 function renderChal() {
   const el = $('#chal'); if (!chalOpen) return;
-  const head = `<div class="ghead"><h2>${esc(chal ? chal.navn : 'Challenge')}</h2>${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
+  const head = `<div class="ghead"><h2>${esc(chal ? chal.navn : 'Challenge')}</h2>${chal ? '<button class="btn icon" id="cShare" title="Del og inviter" aria-label="Del og inviter">⤴</button>' : ''}${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
   let body = '', fab = '';
   if (!authMode) body = '<div class="cbody"><p class="gempty">Challenge krever innlogging med e-post.</p></div>';
   else if (!chal) body = `<div class="cbody"><div class="ccard"><h3>Ingen challenge ennå</h3><p class="muted" style="margin:0 0 10px">Her logger dere tid i bevegelse hver dag, og ser snitt og stilling. Målet er for eksempel 60 minutter om dagen.</p>${chalOwner === false ? '<p class="muted">Eieren av tavlen må starte den.</p>' : '<button class="btn primary" id="cStart">Start challenge</button>'}</div></div>`;
@@ -1328,6 +1329,7 @@ function renderChal() {
   el.innerHTML = head + body + fab;
   $('#cMe', el).onclick = meMenu; $('#cHelp', el).onclick = chalHelp;
   const st = $('#cSet', el); if (st) st.onclick = chalSettings;
+  const shb = $('#cShare', el); if (shb) shb.onclick = chalShare;
   const sb2 = $('#cStart', el); if (sb2) sb2.onclick = chalSettings;
   const fb = $('#cFab', el); if (fb) fb.onclick = () => editLogg(null, cTab === 'kal' ? cSel : null);
   el.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { cTab = b.dataset.ct; renderChal(); });
@@ -1438,6 +1440,37 @@ function chalSettings() {
     if (fail(error, 'bare eieren av tavlen kan endre challenge')) return;
     chal = data; chalOwner = true; closeModal(); cMonth = (cToday() < chal.start_dato ? chal.start_dato : cToday()).slice(0, 7); renderChal();
   };
+}
+function chalShare() {
+  const url = location.origin + location.pathname, w = cWeek(me.id, 0), st = cStats(me.id);
+  const inv = `Vi har en bevegelses-challenge i Orgit: mål er ${chal.mal_min} minutter i bevegelse hver dag. 🏅\n\nSlik kommer du i gang:\n1. Åpne ${url} på mobilen.\n2. Skriv inn e-postadressen din (den jeg har invitert) og få en kode på e-post. Du trenger ikke passord.\n3. Første gang velger du navn og farge.\n4. Trykk 🏅 Challenge nederst og så + Logg tur. Legg inn tid i minutter. Km er valgfritt.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).`;
+  const res = `Mitt snitt i ${chal.navn}: ${Math.round(st.avgMin)} min per dag, ${st.days} av ${st.n} dager på mål (${chal.mal_min} min), ${cNum(st.km)} km totalt. 🔥 ${st.streak} dager på rad. Hvem tar meg? 💪\n${url}`;
+  let mode = 'inv';
+  const m = showModal(`<h2>Del og inviter</h2>
+    <div class="gview" style="margin-bottom:10px"><button class="btn on" data-sm="inv" type="button">Inviter</button><button class="btn" data-sm="res" type="button">Del resultatet mitt</button></div>
+    <p class="muted" id="shHint" style="margin:0 0 8px;font-size:13px"></p>
+    <textarea id="shTxt" rows="9" style="width:100%"></textarea>
+    <div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="shCopy" type="button">Kopier tekst</button><button class="btn" id="shNat" type="button">Del …</button></div>
+    <div class="row" style="flex-wrap:wrap;margin-top:6px"><a class="btn" id="shWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn" id="shSms">SMS</a><a class="btn" id="shMl">E-post</a><a class="btn" id="shFb" target="_blank" rel="noopener">Facebook</a><a class="btn" id="shX" target="_blank" rel="noopener">X</a></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="shMem" type="button">👥 Legg til medlemmer</button><span style="flex:1"></span><button class="btn" id="shClose" type="button">Lukk</button></div>`);
+  const t = $('#shTxt', m), enc = encodeURIComponent;
+  const upd = () => {
+    const x = t.value, link = mode === 'inv' ? '' : url;
+    $('#shHint', m).textContent = mode === 'inv' ? 'Husk å invitere e-postadressen deres først (knappen nederst). Teksten kan du redigere.' : 'Viser snittet ditt. Teksten kan du redigere før du deler.';
+    $('#shWa', m).href = 'https://wa.me/?text=' + enc(x);
+    $('#shSms', m).href = 'sms:?&body=' + enc(x);
+    $('#shMl', m).href = 'mailto:?subject=' + enc('Challenge: ' + chal.navn) + '&body=' + enc(x);
+    $('#shFb', m).href = 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url) + '&quote=' + enc(x.split('\n')[0]);
+    $('#shX', m).href = 'https://twitter.com/intent/tweet?text=' + enc(x.slice(0, 260));
+  };
+  const setMode = k => { mode = k; t.value = k === 'inv' ? inv : res; m.querySelectorAll('[data-sm]').forEach(b => b.classList.toggle('on', b.dataset.sm === k)); upd(); };
+  m.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => setMode(b.dataset.sm));
+  t.addEventListener('input', upd); setMode('inv');
+  $('#shCopy', m).onclick = async () => { try { await navigator.clipboard.writeText(t.value); toast('Kopiert. Lim inn der du vil dele'); } catch (e) { t.select(); document.execCommand && document.execCommand('copy'); toast('Kopiert'); } };
+  const nat = $('#shNat', m); if (!navigator.share) nat.style.display = 'none';
+  nat.onclick = () => navigator.share({ title: 'Challenge', text: t.value }).catch(() => {});
+  $('#shMem', m).onclick = () => { closeModal(); showMembers(); };
+  $('#shClose', m).onclick = closeModal;
 }
 function chalHelp() {
   showModal(`<h2>Slik fungerer Challenge</h2><p>Hver av dere logger tid i bevegelse hver dag. <b>Tid er målet</b>: ${chal ? chal.mal_min : 60} minutter om dagen. Lengde i km er et tillegg.</p><p>Snittet regnes over alle dagene siden start, også dagene uten tur. Du kan endre og slette dine egne turer. De andre ser det du logger.</p><p>Flere deltakere? Inviter dem som medlemmer av tavlen under avataren.</p><div class="row"><span style="flex:1"></span><button class="btn primary" id="chOk" type="button">Ok</button></div>`);
