@@ -1496,7 +1496,7 @@ function chalSettings(forslag) {
 async function chalShare() {
   const url = location.origin + location.pathname, w = cWeek(me.id, 0), st = cStats(me.id);
   let joinUrl = '';
-  if (chalOwner) { const r = await sb.rpc('oppg_chal_lenke', { p_tavle: chalTid }); if (!r.error && r.data) joinUrl = url + '?join=' + r.data; }
+  { const r = await sb.rpc('oppg_chal_lenke', { p_tavle: chalTid }); if (!r.error && r.data) joinUrl = url + '?join=' + r.data; else if (r.error) { chalOwner = false; if (!/Bare eier/.test(r.error.message)) toast('Fikk ikke hentet invitasjonslenke: ' + r.error.message, 6000); } }
   const mkInv = () => joinUrl ? `Vil du være med i vår bevegelses-challenge? 🏅 Målet er ${chal.mal_min} minutter i bevegelse hver dag.\n\nSlik blir du med (tar under ett minutt):\n1. Trykk på lenken: ${joinUrl}\n2. Skriv inn e-postadressen din og få en kode på e-post. Du trenger ikke passord.\n3. Velg navn og farge første gang.\n4. Trykk + Logg tur og legg inn tiden din.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).` : `Vi har en bevegelses-challenge i Orgit: mål er ${chal.mal_min} minutter i bevegelse hver dag. 🏅\n\nSlik kommer du i gang:\n1. Åpne ${url} på mobilen.\n2. Skriv inn e-postadressen din (den jeg har invitert) og få en kode på e-post. Du trenger ikke passord.\n3. Første gang velger du navn og farge.\n4. Trykk 🏅 Challenge nederst og så + Logg tur. Legg inn tid i minutter. Km er valgfritt.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).`;
   const res = `Mitt snitt i ${chal.navn}: ${Math.round(st.avgMin)} min per dag, ${st.days} av ${st.n} dager på mål (${chal.mal_min} min), ${cNum(st.km)} km totalt. 🔥 ${st.streak} dager på rad. Hvem tar meg? 💪\n${url}`;
   let mode = 'inv';
@@ -1506,7 +1506,7 @@ async function chalShare() {
     <textarea id="shTxt" rows="9" style="width:100%"></textarea>
     <div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="shCopy" type="button">Kopier tekst</button><button class="btn" id="shNat" type="button">Del …</button></div>
     <div class="row" style="flex-wrap:wrap;margin-top:6px"><a class="btn" id="shWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn" id="shSms">SMS</a><a class="btn" id="shMl">E-post</a><a class="btn" id="shFb" target="_blank" rel="noopener">Facebook</a><a class="btn" id="shX" target="_blank" rel="noopener">X</a></div>
-    ${chalOwner ? `<p class="muted" id="shLn" style="margin:10px 0 0;font-size:12px">${joinUrl ? 'Lenken gir redaktør-tilgang til Challenge og ingenting annet. ' : 'Lenken er slått av. '}<a href="#" id="shNew">Lag ny lenke</a>${joinUrl ? ' · <a href="#" id="shOff">Slå av lenken</a>' : ''}</p>` : ''}
+    ${!joinUrl && !chalOwner ? '<p class="muted" style="margin:10px 0 0;font-size:12px">Bare eieren av Challenge kan lage invitasjonslenke. Teksten over peker til appen, og personen må inviteres med e-post først.</p>' : ''}${chalOwner ? `<p class="muted" id="shLn" style="margin:10px 0 0;font-size:12px">${joinUrl ? 'Lenken gir redaktør-tilgang til Challenge og ingenting annet. ' : 'Lenken er slått av. '}<a href="#" id="shNew">Lag ny lenke</a>${joinUrl ? ' · <a href="#" id="shOff">Slå av lenken</a>' : ''}</p>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn" id="shMem" type="button">👥 Legg til medlemmer</button><span style="flex:1"></span><button class="btn" id="shClose" type="button">Lukk</button></div>`);
   const t = $('#shTxt', m), enc = encodeURIComponent;
   const upd = () => {
