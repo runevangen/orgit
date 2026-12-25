@@ -183,6 +183,11 @@ button.chip{border:0;font:inherit;cursor:pointer;font-size:12px}
 .cheat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cheat button,.cheat div{aspect-ratio:1;border-radius:8px;border:0;display:grid;place-items:center;font:inherit;font-size:12px;color:var(--text);background:var(--bg)}.cheat button{cursor:pointer}.cheat .h1{background:#fde7c3;color:#5b3a00}.cheat .h2{background:#b7e7c9;color:#0a3d20}.cheat .h3{background:#12b76a;color:#fff}.cheat .off{opacity:.3}.cheat .sel{outline:2px solid var(--accent)}.chd{font-size:11px;color:var(--muted,#667085);text-align:center}
 .cnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}.cnav button{border:1px solid var(--line);background:var(--bg);color:var(--text);border-radius:10px;width:38px;height:34px;font-size:16px;cursor:pointer}
 a.btn{text-decoration:none;color:var(--text);display:inline-flex;align-items:center}
+.adm .au{border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px;background:var(--bg)}
+.adm .ah{display:flex;gap:10px;align-items:center}.adm .ah small{display:block;color:var(--muted,#667085);font-size:12px}
+.adm label.at{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.adm label.at span{flex:1;min-width:0}.adm label.at select{width:auto;padding:4px 6px;font-size:13px}.adm label.at input[type=checkbox]{width:20px;height:20px;flex:none}
+.adm .pend{font-size:13px;display:flex;gap:8px;align-items:center;padding:4px 0}
 .clive{font-size:13px;color:var(--muted,#667085);background:var(--bg);border-radius:10px;padding:8px 10px;margin:4px 0 10px}
 .gfab{opacity:.7;transition:opacity .2s;backdrop-filter:blur(3px);position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;background:var(--accent);color:var(--accent-text,#fff);border:0;border-radius:999px;padding:13px 20px;font:inherit;font-weight:700;box-shadow:0 6px 18px rgba(16,24,40,.3);cursor:pointer}
 .gfab:active,.gfab:focus-visible{opacity:1}
@@ -594,7 +599,7 @@ const COLORS = ['#4f7cff','#e5484d','#f5871f','#12b76a','#7a5af8','#0ba5ec','#d4
 const STEP = 1000;
 
 let me = null, users = [], boards = [], boardId = null, cols = [], cards = [];
-let chalStartChecked = false, chalBoard = null, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
+let isAdmin = false, adminChecked = false, chalStartChecked = false, chalBoard = null, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
 let gSort = (function () { try { return localStorage.getItem('oppg_gsort') || 'navn'; } catch (e) { return 'navn'; } })(), authMode = false, authUid = null, elements = [], gScale = (window.innerWidth >= 1000 ? 1.3 : 1), relations = [], gConf = new Set(), tableTypes = [], gView = 'plan', guests = [], program = [], tables = [], groups = [], gGrp = '', gNewGrp = '',  guestsOpen = false, gTab = 'liste', gFilter = '', gQuery = '', query = '', fPrio = '', fLabel = '', fUser = '', fDue = '', activity = [], files = [], archCols = [], onlyMine = false, dragging = false, lastDrop = 0, openCardId = null, channel = null, loadTimer = null;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -816,6 +821,7 @@ async function loadBoard() {
   render();
   if (guestsOpen && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#guests input, #guests select'))) renderGuests();
   if (chalOpen) renderChal();
+  if (!adminChecked && authMode) { adminChecked = true; sb.rpc('oppg_er_admin').then(r => { isAdmin = r.data === true; }, () => {}); }
   if (!chalStartChecked) { chalStartChecked = true; if (authMode && chal && !cards.length && !guests.length && !guestsOpen && !chalOpen) openChal(); }
 }
 function scheduleLoad() {
@@ -1474,6 +1480,35 @@ function chalShare() {
   nat.onclick = () => navigator.share({ title: 'Challenge', text: t.value }).catch(() => {});
   $('#shMem', m).onclick = () => { closeModal(); showMembers(); };
   $('#shClose', m).onclick = closeModal;
+}
+let adm = null;
+async function openAdmin() {
+  const { data, error } = await sb.rpc('oppg_admin_data');
+  if (fail(error)) return;
+  adm = data; renderAdmin();
+}
+function renderAdmin() {
+  const d = adm, medl = (t, u) => d.medlemskap.find(m => m.tavle_id === t && m.user_id === u);
+  const seen = u => u.sist ? new Date(u.sist).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) : 'aldri';
+  const html = `<div class="adm"><h2>Admin</h2><p class="muted" style="margin:0 0 10px;font-size:13px">Kryss av hvilke tavler hver bruker har tilgang til. Endringer lagres med en gang. «Fjern fra Orgit» sletter ikke selve innloggingen, siden den deles med andre apper.</p>
+    ${d.brukere.map(u => `<div class="au"><div class="ah"><span class="avatar" style="background:${esc(u.farge || '#98a2b3')}">${esc((u.navn || u.epost || '?')[0].toUpperCase())}</span><div style="flex:1;min-width:0"><b>${esc(u.navn || '(ingen profil)')}${u.user_id === authUid ? ' (deg)' : ''}</b><small>${esc(u.epost || '')} · sist innlogget ${seen(u)}</small></div></div>
+      ${d.tavler.map(t => { const m = medl(t.id, u.user_id); return `<label class="at"><input type="checkbox" data-at="${t.id}|${u.user_id}" ${m ? 'checked' : ''} ${u.user_id === authUid && m && m.rolle === 'eier' ? 'disabled title="Du kan ikke ta fra deg selv eierskap her"' : ''}><span>${esc(t.navn)}<br><small class="muted">${t.kort} oppgaver · ${t.gjester} gjester</small></span>${m ? `<select data-ar="${t.id}|${u.user_id}" aria-label="Rolle" ${u.user_id === authUid ? 'disabled' : ''}><option value="redaktor" ${m.rolle === 'redaktor' ? 'selected' : ''}>Redaktør</option><option value="eier" ${m.rolle === 'eier' ? 'selected' : ''}>Eier</option></select>` : ''}</label>`; }).join('')}
+      ${u.user_id === authUid ? '' : `<div style="margin-top:8px"><button class="btn danger" type="button" data-adel="${u.user_id}">Fjern fra Orgit</button></div>`}</div>`).join('')}
+    ${d.invitasjoner.length ? `<h3 style="margin:14px 0 6px;font-size:14px">Ventende invitasjoner</h3>${d.invitasjoner.map(i => `<div class="pend"><span style="flex:1">${esc(i.epost)} → ${esc((d.tavler.find(t => t.id === i.tavle_id) || {}).navn || '?')} (${i.rolle === 'eier' ? 'eier' : 'redaktør'})</span><button class="btn" type="button" data-ainv="${i.tavle_id}|${esc(i.epost)}">Fjern</button></div>`).join('')}` : ''}
+    <div class="row" style="margin-top:12px"><span style="flex:1"></span><button class="btn primary" id="admClose" type="button">Ferdig</button></div></div>`;
+  const m = showModal(html);
+  m.style.maxHeight = '88vh'; m.style.overflow = 'auto';
+  const reload = async (msg) => { const r = await sb.rpc('oppg_admin_data'); if (fail(r.error)) return; adm = r.data; const sc = m.scrollTop; renderAdmin(); const m2 = $('#modalRoot .modal'); if (m2) m2.scrollTop = sc; if (msg) toast(msg); };
+  const setAccess = async (t, u, rolle, msg) => { const { error } = await sb.rpc('oppg_admin_tilgang', { p_tavle: t, p_user: u, p_rolle: rolle }); if (fail(error)) { await reload(); return; } await reload(msg); };
+  m.querySelectorAll('[data-at]').forEach(c => c.onchange = () => { const [t, u] = c.dataset.at.split('|'); setAccess(t, u, c.checked ? 'redaktor' : null, c.checked ? 'Tilgang gitt' : 'Tilgang fjernet'); });
+  m.querySelectorAll('[data-ar]').forEach(c => c.onchange = () => { const [t, u] = c.dataset.ar.split('|'); setAccess(t, u, c.value, 'Rolle endret'); });
+  m.querySelectorAll('[data-ainv]').forEach(b => b.onclick = async () => { const [t, e] = b.dataset.ainv.split('|'); const { error } = await sb.rpc('oppg_admin_fjern_invitasjon', { p_tavle: t, p_epost: e }); if (fail(error)) return; reload('Invitasjon fjernet'); });
+  m.querySelectorAll('[data-adel]').forEach(b => b.onclick = async () => {
+    const u = d.brukere.find(x => x.user_id === b.dataset.adel); if (!u) return;
+    if (!confirm(`Fjerne ${u.navn || u.epost} fra Orgit?\n\nAlle tilganger, invitasjoner og personens egen challenge-logg slettes. Oppgaver personen var ansvarlig for blir stående uten ansvarlig. Innloggingen (e-postkontoen) beholdes.`)) return;
+    const { error } = await sb.rpc('oppg_admin_slett_bruker', { p_user: u.user_id }); if (fail(error)) return; reload('Bruker fjernet fra Orgit');
+  });
+  $('#admClose', m).onclick = closeModal;
 }
 function chalHelp() {
   showModal(`<h2>Slik fungerer Challenge</h2><p>Hver av dere logger tid i bevegelse hver dag. <b>Tid er målet</b>: ${chal ? chal.mal_min : 60} minutter om dagen. Lengde i km er et tillegg.</p><p>Snittet regnes over alle dagene siden start, også dagene uten tur. Du kan endre og slette dine egne turer. De andre ser det du logger.</p><p>Flere deltakere? Inviter dem som medlemmer av tavlen under avataren.</p><div class="row"><span style="flex:1"></span><button class="btn primary" id="chOk" type="button">Ok</button></div>`);
@@ -3029,6 +3064,7 @@ function boardMenu() {
 function meMenu() {
   sheet(me.navn + (me.epost ? ' · ' + me.epost : ''), [
     ...(authMode ? [{ label: '👥 Medlemmer og invitasjoner', fn: showMembers }] : []),
+    ...(isAdmin ? [{ label: '🛠 Admin: tilganger og brukere', fn: openAdmin }] : []),
     { label: '❓ Guide og hjelp', fn: guideMenu },
     { label: 'Arkiv', fn: showArchive },
     { label: 'Aktivitet', fn: showActivity },
