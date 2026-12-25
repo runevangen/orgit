@@ -1322,7 +1322,7 @@ function renderChal() {
   const head = `<div class="ghead"><h2>${esc(chal ? chal.navn : 'Challenge')}</h2>${chal ? '<button class="btn icon" id="cShare" title="Del og inviter" aria-label="Del og inviter">⤴</button>' : ''}${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
   let body = '', fab = '';
   if (!authMode) body = '<div class="cbody"><p class="gempty">Challenge krever innlogging med e-post.</p></div>';
-  else if (!chal) body = `<div class="cbody"><div class="ccard"><h3>Ingen challenge ennå</h3><p class="muted" style="margin:0 0 10px">Her logger dere tid i bevegelse hver dag, og ser snitt og stilling. Målet er for eksempel 60 minutter om dagen.</p>${chalOwner === false ? '<p class="muted">Eieren av tavlen må starte den.</p>' : '<button class="btn primary" id="cStart">Start challenge</button>'}</div></div>`;
+  else if (!chal) body = `<div class="cbody"><div class="ccard"><h3>Ingen challenge ennå</h3><p class="muted" style="margin:0 0 10px">Her logger dere tid i bevegelse hver dag, og ser snitt og stilling. Målet er for eksempel 60 minutter om dagen.</p>${chalOwner === false ? '<p class="muted">Eieren av tavlen må starte den.</p>' : (cards.length || guests.length) ? '<p class="muted" style="margin:0 0 10px"><b>Tips:</b> Alle du inviterer får tilgang til hele tavlen, også oppgaver og gjester. Lag derfor en egen tavle til Challenge og inviter deltakerne dit.</p><button class="btn primary" id="cNewBoard" style="width:100%;margin-bottom:8px">Lag egen tavle til Challenge</button><button class="btn" id="cStart" style="width:100%">Start her likevel</button>' : '<button class="btn primary" id="cStart">Start challenge</button>'}</div></div>`;
   else {
     const tabs = `<div class="ctabs">${[['idag', 'I dag'], ['kal', 'Kalender'], ['stilling', 'Stilling']].map(([k, t]) => `<button class="btn ${cTab === k ? 'on' : ''}" data-ct="${k}">${t}</button>`).join('')}</div>`;
     body = tabs + `<div class="cbody">${cTab === 'idag' ? cToHtml() : cTab === 'kal' ? cKalHtml() : cStillHtml()}</div>`;
@@ -1333,6 +1333,7 @@ function renderChal() {
   const st = $('#cSet', el); if (st) st.onclick = chalSettings;
   const shb = $('#cShare', el); if (shb) shb.onclick = chalShare;
   const sb2 = $('#cStart', el); if (sb2) sb2.onclick = chalSettings;
+  const nb = $('#cNewBoard', el); if (nb) nb.onclick = async () => { nb.disabled = true; chalOwner = null; await createBoard('Challenge', true); chalOwner = true; cTab = 'idag'; renderChal(); chalSettings(); };
   const fb = $('#cFab', el); if (fb) fb.onclick = () => editLogg(null, cTab === 'kal' ? cSel : null);
   el.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { cTab = b.dataset.ct; renderChal(); });
   el.querySelectorAll('[data-le]').forEach(b => b.onclick = () => editLogg(b.dataset.le));
