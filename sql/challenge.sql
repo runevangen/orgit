@@ -28,7 +28,11 @@ create policy oppg_ch_skriv on public.oppg_challenge for all to authenticated
   using (public.oppg_rolle(tavle_id) = 'eier') with check (public.oppg_rolle(tavle_id) = 'eier');
 drop policy if exists oppg_logg_les on public.oppg_logg;
 create policy oppg_logg_les on public.oppg_logg for select to authenticated using (public.oppg_er_medlem(tavle_id));
+-- oppg_brukere har ingen lesepolicy, så sjekken må gå via en security definer-funksjon
+create or replace function public.oppg_er_meg(p_person uuid)
+returns boolean language sql stable security definer set search_path to 'public'
+as $f$ select exists(select 1 from public.oppg_brukere b where b.id = p_person and b.user_id = auth.uid()); $f$;
 drop policy if exists oppg_logg_skriv on public.oppg_logg;
 create policy oppg_logg_skriv on public.oppg_logg for all to authenticated
-  using (public.oppg_er_medlem(tavle_id) and exists (select 1 from public.oppg_brukere b where b.id = person_id and b.user_id = auth.uid()))
-  with check (public.oppg_er_medlem(tavle_id) and exists (select 1 from public.oppg_brukere b where b.id = person_id and b.user_id = auth.uid()));
+  using (public.oppg_er_medlem(tavle_id) and public.oppg_er_meg(person_id))
+  with check (public.oppg_er_medlem(tavle_id) and public.oppg_er_meg(person_id));
