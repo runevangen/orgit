@@ -18,7 +18,8 @@ begin
   return jsonb_build_object(
     'tavler', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'navn', t.navn,
         'kort', (select count(*) from public.oppg_kort k where k.tavle_id = t.id),
-        'gjester', (select count(*) from public.oppg_gjester g where g.tavle_id = t.id)) order by t.opprettet) from public.oppg_tavler t), '[]'::jsonb),
+        'gjester', (select count(*) from public.oppg_gjester g where g.tavle_id = t.id),
+        'challenge', (select c.navn from public.oppg_challenge c where c.tavle_id = t.id)) order by t.opprettet) from public.oppg_tavler t), '[]'::jsonb),
     'brukere', coalesce((select jsonb_agg(jsonb_build_object('user_id', u.id, 'epost', lower(u.email::text), 'person_id', b.id,
         'navn', b.navn, 'farge', b.farge, 'sist', u.last_sign_in_at) order by coalesce(b.navn, u.email::text))
       from auth.users u left join public.oppg_brukere b on b.user_id = u.id

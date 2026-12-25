@@ -678,7 +678,7 @@ function sheet(title, options, opt) {
 function showAuthLogin(prefill) {
   $('#app').classList.add('hidden'); closeGuests();
   const box = $('#login'); box.classList.remove('hidden');
-  box.innerHTML = `<div class="lbox"><h1>Orgit</h1><p>Logg inn med e-post. Du får en engangskode.</p>
+  box.innerHTML = `<div class="lbox"><h1>${store.get('oppg_join') ? 'Bli med i Challenge 🏅' : 'Orgit'}</h1><p>${store.get('oppg_join') ? 'Du er invitert. Skriv inn e-postadressen din, så får du en engangskode. Ingen passord.' : 'Logg inn med e-post. Du får en engangskode.'}</p>
     <form id="aeF"><div class="field"><label>E-post</label><input id="aeE" type="email" inputmode="email" autocomplete="email" autocapitalize="off" required value="${esc(prefill || '')}"></div>
     <div class="err" id="err"></div><button class="btn primary" style="width:100%">Send kode</button></form></div>`;
   $('#aeE', box).focus();
@@ -837,10 +837,19 @@ function subscribe() {
     channel.subscribe();
   } catch (e) { console.warn('Sanntid ikke tilgjengelig her – oppdater siden for å se andres endringer', e); }
 }
+async function handleJoin() {
+  const tok = store.get('oppg_join'); if (!tok) return false;
+  const r = await sb.rpc('oppg_chal_bli_med', { p_token: tok });
+  if (r.error && /For mange/.test(r.error.message)) { toast(r.error.message, 6000); return false; }
+  store.del('oppg_join');
+  if (r.error || !r.data) { toast('Lenken er ugyldig eller slått av. Be om en ny.', 6000); return false; }
+  store.set('oppg_chal_tavle', r.data);
+  return true;
+}
 async function start() {
   $('#app').classList.remove('hidden');
   $('#meBtn').innerHTML = avatar(me, 30);
-  if (authMode) { await loadBoards(); await loadUsers(); fillFilters(); await loadBoard(); subscribe(); return; }
+  if (authMode) { const joined = await handleJoin(); await loadBoards(); await loadUsers(); fillFilters(); await loadBoard(); subscribe(); if (joined) { await loadChal(); if (!chalOpen) openChal(); toast('Du er med i Challenge 🏅', 4000); } return; }
   await loadUsers(); fillFilters(); await loadBoards(); await loadBoard(); subscribe();
 }
 
@@ -1327,7 +1336,7 @@ async function loadChal() {
   chalList = all || [];
   const saved = store.get('oppg_chal_tavle');
   const pick = chalList.find(c => c.tavle_id === saved) || chalList.find(c => c.tavle_id === boardId) || chalList[0] || null;
-  chal = pick; chalTid = pick ? pick.tavle_id : boardId;
+  chal = pick; chalTid = pick ? pick.tavle_id : ((saved && !chalList.find(c => c.tavle_id === saved) && boards.find(b => b.id === saved)) ? saved : boardId);
   if (chalTid !== prevT) { chalOwner = null; cWho = ''; }
   if (!pick) { logg = []; cUsers = users; return; }
   const [lg, pe] = await Promise.all([sb.from('oppg_logg').select('*').eq('tavle_id', chalTid).order('dato'), sb.rpc('oppg_personer', { p_tavle: chalTid })]);
@@ -1340,10 +1349,10 @@ async function loadChal() {
 async function loadChalRole() { if (!authMode || !chalTid || chalOwner !== null) return; try { const { data } = await sb.rpc('oppg_rolle', { p_tavle: chalTid }); chalOwner = data === 'eier'; } catch (e) { chalOwner = false; } if (chalOpen) renderChal(); }
 function renderChal() {
   const el = $('#chal'); if (!chalOpen) return;
-  const head = `<div class="ghead"><h2>${esc(chal ? chal.navn : 'Challenge')}</h2>${chal ? '<button class="btn icon" id="cShare" title="Del og inviter" aria-label="Del og inviter">⤴</button>' : ''}${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
+  const head = `<div class="ghead"><h2><button type="button" class="btn" id="cSwitch" style="max-width:100%;overflow:hidden;text-overflow:ellipsis" title="Bytt challenge">${esc(chal ? chal.navn : 'Challenge')} ▾</button></h2>${chal ? '<button class="btn icon" id="cShare" title="Del og inviter" aria-label="Del og inviter">⤴</button>' : ''}${chal && chalOwner ? '<button class="btn icon" id="cSet" title="Innstillinger" aria-label="Innstillinger">⚙</button>' : ''}<button class="btn icon" id="cHelp" aria-label="Hjelp">?</button><button class="btn icon" id="cMe" title="Meg">${avatar(me, 30)}</button></div>`;
   let body = '', fab = '';
   if (!authMode) body = '<div class="cbody"><p class="gempty">Challenge krever innlogging med e-post.</p></div>';
-  else if (!chal) body = `<div class="cbody"><div class="ccard"><h3>Ingen challenge ennå</h3><p class="muted" style="margin:0 0 10px">Her logger dere tid i bevegelse hver dag, og ser snitt og stilling. Målet er for eksempel 60 minutter om dagen.</p>${chalOwner === false ? '<p class="muted">Eieren av tavlen må starte den.</p>' : (cards.length || guests.length) ? '<p class="muted" style="margin:0 0 10px"><b>Tips:</b> Alle du inviterer får tilgang til hele tavlen, også oppgaver og gjester. Lag derfor en egen tavle til Challenge og inviter deltakerne dit.</p><button class="btn primary" id="cNewBoard" style="width:100%;margin-bottom:8px">Lag egen tavle til Challenge</button><button class="btn" id="cStart" style="width:100%">Start her likevel</button>' : '<button class="btn primary" id="cStart">Start challenge</button>'}</div></div>`;
+  else if (!chal) body = `<div class="cbody"><div class="ccard"><h3>Ingen challenge ennå</h3><p class="muted" style="margin:0 0 10px">Her logger dere tid i bevegelse hver dag, og ser snitt og stilling. Målet er for eksempel 60 minutter om dagen.</p>${chalOwner === false ? '<p class="muted">Eieren av tavlen må starte den.</p>' : (chalTid === boardId && (cards.length || guests.length)) ? '<p class="muted" style="margin:0 0 10px"><b>Tips:</b> Alle du inviterer får tilgang til hele tavlen, også oppgaver og gjester. Lag derfor en egen tavle til Challenge og inviter deltakerne dit.</p><button class="btn primary" id="cNewBoard" style="width:100%;margin-bottom:8px">Lag egen tavle til Challenge</button><button class="btn" id="cStart" style="width:100%">Start her likevel</button>' : '<button class="btn primary" id="cStart">Start challenge</button>'}</div></div>`;
   else {
     const tabs = `<div class="ctabs">${[['idag', 'I dag'], ['kal', 'Kalender'], ['stilling', 'Stilling']].map(([k, t]) => `<button class="btn ${cTab === k ? 'on' : ''}" data-ct="${k}">${t}</button>`).join('')}</div>`;
     body = tabs + `<div class="cbody">${cTab === 'idag' ? cToHtml() : cTab === 'kal' ? cKalHtml() : cStillHtml()}</div>`;
@@ -1352,7 +1361,8 @@ function renderChal() {
   el.innerHTML = head + body + fab;
   $('#cMe', el).onclick = meMenu; $('#cHelp', el).onclick = chalHelp;
   const st = $('#cSet', el); if (st) st.onclick = chalSettings;
-  const iv = $('#cInv', el); if (iv) iv.onclick = () => showMembers(chalTid);
+  const sw = $('#cSwitch', el); if (sw) sw.onclick = chalSwitch;
+  const iv = $('#cInv', el); if (iv) iv.onclick = chalShare;
   const shb = $('#cShare', el); if (shb) shb.onclick = chalShare;
   const sb2 = $('#cStart', el); if (sb2) sb2.onclick = chalSettings;
   const nb = $('#cNewBoard', el); if (nb) nb.onclick = async () => { nb.disabled = true; chalOwner = null; await createBoard('Challenge', true); chalOwner = true; cTab = 'idag'; renderChal(); chalSettings(); };
@@ -1417,7 +1427,7 @@ function cStillHtml() {
   const val = s => ({ snitt: Math.round(s.avgMin) + ' min/dag', dager: s.days + ' dager', total: cHM(s.min), km: cNum(s.km) + ' km' })[cSort];
   const who = cWho && ids.includes(cWho) ? cWho : (me && me.id);
   return `<div class="gview" style="margin-bottom:10px">${[['snitt', 'Snitt'], ['dager', 'Dager'], ['total', 'Tid'], ['km', 'Km']].map(([k, t]) => `<button class="btn ${cSort === k ? 'on' : ''}" data-csort="${k}">${t}</button>`).join('')}</div>
-    ${chalOwner ? '<button class="btn primary" id="cInv" type="button" style="width:100%;margin-bottom:10px">👥 Inviter til Challenge</button>' : ''}<div class="ccard" style="padding:4px 14px">${rows.map((r, i) => `<button type="button" class="crow" data-cw="${r.id}"><b style="width:18px;color:var(--muted,#667085)">${i + 1}</b>${cAv(r.id)}<span style="flex:1;min-width:0"><b>${esc(cName(r.id))}${me && r.id === me.id ? ' (deg)' : ''}</b><div class="cbar"><i style="width:${Math.min(100, r.s.avgMin / chal.mal_min * 100)}%"></i></div></span><span style="text-align:right"><b>${val(r.s)}</b><br><small class="muted">🔥 ${r.s.streak} · ${cNum(r.s.km)} km</small></span></button>`).join('') || '<p class="muted">Ingen har logget ennå.</p>'}</div>
+    ${chalOwner ? '<button class="btn primary" id="cInv" type="button" style="width:100%;margin-bottom:10px">👥 Inviter og del lenke</button>' : ''}<div class="ccard" style="padding:4px 14px">${rows.map((r, i) => `<button type="button" class="crow" data-cw="${r.id}"><b style="width:18px;color:var(--muted,#667085)">${i + 1}</b>${cAv(r.id)}<span style="flex:1;min-width:0"><b>${esc(cName(r.id))}${me && r.id === me.id ? ' (deg)' : ''}</b><div class="cbar"><i style="width:${Math.min(100, r.s.avgMin / chal.mal_min * 100)}%"></i></div></span><span style="text-align:right"><b>${val(r.s)}</b><br><small class="muted">🔥 ${r.s.streak} · ${cNum(r.s.km)} km</small></span></button>`).join('') || '<p class="muted">Ingen har logget ennå.</p>'}</div>
     ${who ? `<div class="ccard"><h3>${esc(cName(who))} <small>detaljer</small></h3>${cStatsHtml(who)}<div style="margin-top:10px">${cEntries(who).slice().sort((a, b) => b.dato.localeCompare(a.dato)).slice(0, 5).map(e => cEntryHtml(e, me && who === me.id)).join('')}</div></div>` : ''}`;
 }
 function editLogg(id, dato) {
@@ -1448,8 +1458,25 @@ function editLogg(id, dato) {
     closeModal(); cSel = d; renderChal(); toast('Lagret');
   };
 }
-function chalSettings() {
-  const c = chal || { navn: 'Challenge', start_dato: cToday(), slutt_dato: null, mal_min: 60 };
+async function chalPick(tid) {
+  store.set('oppg_chal_tavle', tid); chalOwner = null; cTab = 'idag'; cMonth = cToday().slice(0, 7); cSel = cToday(); cWho = '';
+  await loadChal(); renderChal(); loadChalRole();
+}
+function chalSwitch() {
+  const opts = chalList.map(c => ({ label: (c.tavle_id === chalTid ? '✓ ' : '') + c.navn, sub: (boards.find(b => b.id === c.tavle_id) || {}).navn ? 'Tavle: ' + boards.find(b => b.id === c.tavle_id).navn : '', fn: () => chalPick(c.tavle_id) }));
+  opts.push({ label: '+ Ny challenge', fn: chalNew });
+  sheet('Dine challenges', opts);
+}
+async function chalNew() {
+  const v = prompt('Navn på ny challenge:'); if (!v || !v.trim()) return;
+  const r = await sb.rpc('oppg_lag_tavle', { p_navn: v.trim() });
+  if (fail(r.error)) return;
+  const data = Array.isArray(r.data) ? r.data[0] : r.data;
+  boards.push(data); store.set('oppg_chal_tavle', data.id); chalOwner = true; chal = null; chalTid = data.id; logg = []; cUsers = users;
+  renderChal(); chalSettings(v.trim());
+}
+function chalSettings(forslag) {
+  const c = chal || { navn: typeof forslag === 'string' ? forslag : 'Challenge', start_dato: cToday(), slutt_dato: null, mal_min: 60 };
   const m = showModal(`<h2>${chal ? 'Innstillinger' : 'Start challenge'}</h2>
     <div class="field"><label for="sN">Navn</label><input id="sN" maxlength="60" value="${esc(c.navn)}"></div>
     <div class="two"><div class="field"><label for="sS">Første dag</label><input id="sS" type="date" value="${c.start_dato}"></div><div class="field"><label for="sE">Siste dag (valgfritt)</label><input id="sE" type="date" value="${c.slutt_dato || ''}"></div></div>
@@ -1466,9 +1493,11 @@ function chalSettings() {
     chal = data; chalTid = data.tavle_id; store.set('oppg_chal_tavle', chalTid); chalOwner = true; closeModal(); cMonth = (cToday() < chal.start_dato ? chal.start_dato : cToday()).slice(0, 7); renderChal();
   };
 }
-function chalShare() {
+async function chalShare() {
   const url = location.origin + location.pathname, w = cWeek(me.id, 0), st = cStats(me.id);
-  const inv = `Vi har en bevegelses-challenge i Orgit: mål er ${chal.mal_min} minutter i bevegelse hver dag. 🏅\n\nSlik kommer du i gang:\n1. Åpne ${url} på mobilen.\n2. Skriv inn e-postadressen din (den jeg har invitert) og få en kode på e-post. Du trenger ikke passord.\n3. Første gang velger du navn og farge.\n4. Trykk 🏅 Challenge nederst og så + Logg tur. Legg inn tid i minutter. Km er valgfritt.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).`;
+  let joinUrl = '';
+  if (chalOwner) { const r = await sb.rpc('oppg_chal_lenke', { p_tavle: chalTid }); if (!r.error && r.data) joinUrl = url + '?join=' + r.data; }
+  const mkInv = () => joinUrl ? `Vil du være med i vår bevegelses-challenge? 🏅 Målet er ${chal.mal_min} minutter i bevegelse hver dag.\n\nSlik blir du med (tar under ett minutt):\n1. Trykk på lenken: ${joinUrl}\n2. Skriv inn e-postadressen din og få en kode på e-post. Du trenger ikke passord.\n3. Velg navn og farge første gang.\n4. Trykk + Logg tur og legg inn tiden din.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).` : `Vi har en bevegelses-challenge i Orgit: mål er ${chal.mal_min} minutter i bevegelse hver dag. 🏅\n\nSlik kommer du i gang:\n1. Åpne ${url} på mobilen.\n2. Skriv inn e-postadressen din (den jeg har invitert) og få en kode på e-post. Du trenger ikke passord.\n3. Første gang velger du navn og farge.\n4. Trykk 🏅 Challenge nederst og så + Logg tur. Legg inn tid i minutter. Km er valgfritt.\n\nTips: Legg appen på hjemskjermen (Del → Legg til på Hjem-skjerm).`;
   const res = `Mitt snitt i ${chal.navn}: ${Math.round(st.avgMin)} min per dag, ${st.days} av ${st.n} dager på mål (${chal.mal_min} min), ${cNum(st.km)} km totalt. 🔥 ${st.streak} dager på rad. Hvem tar meg? 💪\n${url}`;
   let mode = 'inv';
   const m = showModal(`<h2>Del og inviter</h2>
@@ -1477,24 +1506,27 @@ function chalShare() {
     <textarea id="shTxt" rows="9" style="width:100%"></textarea>
     <div class="row" style="flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="shCopy" type="button">Kopier tekst</button><button class="btn" id="shNat" type="button">Del …</button></div>
     <div class="row" style="flex-wrap:wrap;margin-top:6px"><a class="btn" id="shWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn" id="shSms">SMS</a><a class="btn" id="shMl">E-post</a><a class="btn" id="shFb" target="_blank" rel="noopener">Facebook</a><a class="btn" id="shX" target="_blank" rel="noopener">X</a></div>
+    ${chalOwner ? `<p class="muted" id="shLn" style="margin:10px 0 0;font-size:12px">${joinUrl ? 'Lenken gir redaktør-tilgang til Challenge og ingenting annet. ' : 'Lenken er slått av. '}<a href="#" id="shNew">Lag ny lenke</a>${joinUrl ? ' · <a href="#" id="shOff">Slå av lenken</a>' : ''}</p>` : ''}
     <div class="row" style="margin-top:10px"><button class="btn" id="shMem" type="button">👥 Legg til medlemmer</button><span style="flex:1"></span><button class="btn" id="shClose" type="button">Lukk</button></div>`);
   const t = $('#shTxt', m), enc = encodeURIComponent;
   const upd = () => {
     const x = t.value, link = mode === 'inv' ? '' : url;
-    $('#shHint', m).textContent = mode === 'inv' ? 'Husk å invitere e-postadressen deres først (knappen nederst). Teksten kan du redigere.' : 'Viser snittet ditt. Teksten kan du redigere før du deler.';
+    $('#shHint', m).textContent = mode === 'inv' ? (joinUrl ? 'Lenken i teksten gjør at folk blir med selv når de logger inn. Du trenger ikke legge dem til på forhånd.' : 'Husk å invitere e-postadressen deres først (knappen nederst).') + ' Teksten kan du redigere.' : 'Viser snittet ditt. Teksten kan du redigere før du deler.';
     $('#shWa', m).href = 'https://wa.me/?text=' + enc(x);
     $('#shSms', m).href = 'sms:?&body=' + enc(x);
     $('#shMl', m).href = 'mailto:?subject=' + enc('Challenge: ' + chal.navn) + '&body=' + enc(x);
     $('#shFb', m).href = 'https://www.facebook.com/sharer/sharer.php?u=' + enc(url) + '&quote=' + enc(x.split('\n')[0]);
     $('#shX', m).href = 'https://twitter.com/intent/tweet?text=' + enc(x.slice(0, 260));
   };
-  const setMode = k => { mode = k; t.value = k === 'inv' ? inv : res; m.querySelectorAll('[data-sm]').forEach(b => b.classList.toggle('on', b.dataset.sm === k)); upd(); };
+  const setMode = k => { mode = k; t.value = k === 'inv' ? mkInv() : res; m.querySelectorAll('[data-sm]').forEach(b => b.classList.toggle('on', b.dataset.sm === k)); upd(); };
   m.querySelectorAll('[data-sm]').forEach(b => b.onclick = () => setMode(b.dataset.sm));
   t.addEventListener('input', upd); setMode('inv');
   $('#shCopy', m).onclick = async () => { try { await navigator.clipboard.writeText(t.value); toast('Kopiert. Lim inn der du vil dele'); } catch (e) { t.select(); document.execCommand && document.execCommand('copy'); toast('Kopiert'); } };
   const nat = $('#shNat', m); if (!navigator.share) nat.style.display = 'none';
   nat.onclick = () => navigator.share({ title: 'Challenge', text: t.value }).catch(() => {});
   $('#shMem', m).onclick = () => { closeModal(); showMembers(chalTid); };
+  const nl = $('#shNew', m); if (nl) nl.onclick = async e => { e.preventDefault(); if (!confirm('Lage ny lenke? Den gamle slutter å virke.')) return; const r = await sb.rpc('oppg_chal_lenke', { p_tavle: chalTid, p_nytt: true }); if (fail(r.error)) return; closeModal(); chalShare(); };
+  const of = $('#shOff', m); if (of) of.onclick = async e => { e.preventDefault(); if (!confirm('Slå av lenken? Ingen kan bli med via den før du lager en ny.')) return; const r = await sb.rpc('oppg_chal_lenke_av', { p_tavle: chalTid }); if (fail(r.error)) return; closeModal(); chalShare(); };
   $('#shClose', m).onclick = closeModal;
 }
 let adm = null;
@@ -1508,7 +1540,7 @@ function renderAdmin() {
   const seen = u => u.sist ? new Date(u.sist).toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', year: 'numeric' }) : 'aldri';
   const html = `<div class="adm"><h2>Admin</h2><p class="muted" style="margin:0 0 10px;font-size:13px">Kryss av hvilke tavler hver bruker har tilgang til. Endringer lagres med en gang. «Fjern fra Orgit» sletter ikke selve innloggingen, siden den deles med andre apper.</p>
     ${d.brukere.map(u => `<div class="au"><div class="ah"><span class="avatar" style="background:${esc(u.farge || '#98a2b3')}">${esc((u.navn || u.epost || '?')[0].toUpperCase())}</span><div style="flex:1;min-width:0"><b>${esc(u.navn || '(ingen profil)')}${u.user_id === authUid ? ' (deg)' : ''}</b><small>${esc(u.epost || '')} · sist innlogget ${seen(u)}</small></div></div>
-      ${d.tavler.map(t => { const m = medl(t.id, u.user_id); return `<label class="at"><input type="checkbox" data-at="${t.id}|${u.user_id}" ${m ? 'checked' : ''} ${u.user_id === authUid && m && m.rolle === 'eier' ? 'disabled title="Du kan ikke ta fra deg selv eierskap her"' : ''}><span>${esc(t.navn)}<br><small class="muted">${t.kort} oppgaver · ${t.gjester} gjester</small></span>${m ? `<select data-ar="${t.id}|${u.user_id}" aria-label="Rolle" ${u.user_id === authUid ? 'disabled' : ''}><option value="redaktor" ${m.rolle === 'redaktor' ? 'selected' : ''}>Redaktør</option><option value="eier" ${m.rolle === 'eier' ? 'selected' : ''}>Eier</option></select>` : ''}</label>`; }).join('')}
+      ${d.tavler.map(t => { const m = medl(t.id, u.user_id); return `<label class="at"><input type="checkbox" data-at="${t.id}|${u.user_id}" ${m ? 'checked' : ''} ${u.user_id === authUid && m && m.rolle === 'eier' ? 'disabled title="Du kan ikke ta fra deg selv eierskap her"' : ''}><span>${esc(t.navn)}<br><small class="muted">${t.kort} oppgaver · ${t.gjester} gjester${t.challenge ? ' · 🏅 ' + esc(t.challenge) : ''}</small></span>${m ? `<select data-ar="${t.id}|${u.user_id}" aria-label="Rolle" ${u.user_id === authUid ? 'disabled' : ''}><option value="redaktor" ${m.rolle === 'redaktor' ? 'selected' : ''}>Redaktør</option><option value="eier" ${m.rolle === 'eier' ? 'selected' : ''}>Eier</option></select>` : ''}</label>`; }).join('')}
       ${u.user_id === authUid ? '' : `<div style="margin-top:8px"><button class="btn danger" type="button" data-adel="${u.user_id}">Fjern fra Orgit</button></div>`}</div>`).join('')}
     ${d.invitasjoner.length ? `<h3 style="margin:14px 0 6px;font-size:14px">Ventende invitasjoner</h3>${d.invitasjoner.map(i => `<div class="pend"><span style="flex:1">${esc(i.epost)} → ${esc((d.tavler.find(t => t.id === i.tavle_id) || {}).navn || '?')} (${i.rolle === 'eier' ? 'eier' : 'redaktør'})</span><button class="btn" type="button" data-ainv="${i.tavle_id}|${esc(i.epost)}">Fjern</button></div>`).join('')}` : ''}
     <div class="row" style="margin-top:12px"><span style="flex:1"></span><button class="btn primary" id="admClose" type="button">Ferdig</button></div></div>`;
@@ -3144,6 +3176,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && me
   applyTheme(store.get('oppg_tema') || 'auto');
   boardId = store.get('oppg_tavle');
   try { me = JSON.parse(store.get('oppg_meg') || sess.get('oppg_meg') || 'null'); } catch { me = null; }
+  const joinTok = new URLSearchParams(location.search).get('join');
+  if (joinTok && /^[a-f0-9]{16,64}$/i.test(joinTok)) { store.set('oppg_join', joinTok); try { history.replaceState(null, '', location.pathname); } catch (e) {} }
   const rsvpToken = new URLSearchParams(location.search).get('svar');
   if (rsvpToken) return showRsvp(rsvpToken);
   const fellesToken = new URLSearchParams(location.search).get('felles');
