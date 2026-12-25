@@ -1342,11 +1342,32 @@ function cStatsHtml(pid) {
   return `<div class="cstats"><div class="cstat"><b>${Math.round(s.avgMin)} min</b><span>snitt per dag</span></div><div class="cstat"><b>${s.days}/${s.n}</b><span>dager på mål</span></div><div class="cstat"><b>🔥 ${s.streak}</b><span>dager på rad</span></div><div class="cstat"><b>${cHM(s.min)}</b><span>total tid</span></div><div class="cstat"><b>${cNum(s.km)} km</b><span>totalt</span></div><div class="cstat"><b>${s.speed ? cNum(s.speed) + ' km/t' : '–'}</b><span>snittfart</span></div></div>`;
 }
 const cEntryHtml = (e, mine) => `<button type="button" class="centry" ${mine ? `data-le="${e.id}"` : 'style="cursor:default"'}><span class="e">${CTYPES[e.type][0]}</span><span style="flex:1;min-width:0"><b>${cHM(e.minutter)}${e.km != null && Number(e.km) > 0 ? ' · ' + cNum(Number(e.km)) + ' km' : ''}</b><small>${new Date(e.dato + 'T12:00:00').toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' })}${e.km != null && Number(e.km) > 0 ? ' · ' + cNum(Number(e.km) / (e.minutter / 60)) + ' km/t' : ''}${e.notat ? ' · ' + esc(e.notat) : ''}</small></span>${mine ? '<span class="muted">✎</span>' : ''}</button>`;
+function cWeek(pid, off) {
+  const now = new Date(cToday() + 'T12:00:00'), mon = new Date(now.getTime() - ((now.getDay() + 6) % 7) * 864e5 + off * 7 * 864e5), days = [];
+  for (let i = 0; i < 7; i++) days.push(ymd(new Date(mon.getTime() + i * 864e5)));
+  const t = cToday(), act = days.filter(d => d >= chal.start_dato && d <= t && (!chal.slutt_dato || d <= chal.slutt_dato));
+  const per = act.map(d => ({ d, m: cDayMin(pid, d) })), min = per.reduce((a, x) => a + x.m, 0);
+  const km = logg.filter(e => e.person_id === pid && days.includes(e.dato)).reduce((a, e) => a + (Number(e.km) || 0), 0);
+  const best = per.reduce((a, x) => x.m > (a ? a.m : 0) ? x : a, null);
+  return { n: act.length, min, avg: act.length ? min / act.length : 0, km, goal: per.filter(x => x.m >= chal.mal_min).length, best };
+}
+function cWeekHtml() {
+  const w = cWeek(me.id, 0), pw = cWeek(me.id, -1);
+  if (!w.n) return '';
+  const diff = pw.n ? Math.round(w.avg - pw.avg) : null;
+  const ids = [...new Set([...users.map(u => u.id), ...logg.map(e => e.person_id)])].filter(id => id !== me.id && cWeek(id, 0).min);
+  const top = [{ id: me.id, a: w.avg }, ...ids.map(id => ({ id, a: cWeek(id, 0).avg }))].sort((a, b) => b.a - a.a);
+  const gain = ids.map(id => ({ id, g: cWeek(id, 0).avg - cWeek(id, -1).avg })).filter(x => cWeek(x.id, -1).n).sort((a, b) => b.g - a.g)[0];
+  return `<div class="ccard"><h3>Denne uken <small>mandag til i dag</small></h3>
+    <div class="cstats"><div class="cstat"><b>${Math.round(w.avg)} min</b><span>snitt per dag</span></div><div class="cstat"><b>${w.goal}/${w.n}</b><span>dager på mål</span></div><div class="cstat"><b>${w.best ? w.best.m + ' min' : '–'}</b><span>beste dag</span></div></div>
+    <p class="muted" style="margin:10px 0 0">${diff === null ? '' : diff === 0 ? 'Likt snitt som forrige uke. ' : (diff > 0 ? '▲ ' + diff + ' min mer per dag enn forrige uke. ' : '▼ ' + (-diff) + ' min mindre per dag enn forrige uke. ')}${cNum(w.km)} km denne uken.${top.length > 1 ? ' Best snitt: <b>' + esc(cName(top[0].id)) + '</b>.' : ''}${gain && gain.g > 0 ? ' Mest framgang: <b>' + esc(cName(gain.id)) + '</b> (+' + Math.round(gain.g) + ' min/dag).' : ''}</p></div>`;
+}
 function cToHtml() {
   if (!me) return '';
   const t = cToday(), m = cDayMin(me.id, t), mal = chal.mal_min, p = Math.min(100, m / mal * 100), before = t < chal.start_dato;
   const mine = cEntries(me.id).slice().sort((a, b) => b.dato.localeCompare(a.dato) || String(b.opprettet).localeCompare(String(a.opprettet))).slice(0, 5);
   return `<div class="ccard" style="display:flex;gap:14px;align-items:center"><div class="cring" style="--p:${p}"><div><span><b>${m}</b>av ${mal} min</span></div></div><div style="flex:1;min-width:0"><b style="font-size:16px">${before ? 'Starter ' + new Date(chal.start_dato + 'T12:00:00').toLocaleDateString('nb-NO', { day: 'numeric', month: 'long' }) : m >= mal ? 'Dagens mål er nådd 🎉' : 'Igjen i dag: ' + (mal - m) + ' min'}</b><p class="muted" style="margin:4px 0 0">${chal.navn}${chal.slutt_dato ? ' · til ' + new Date(chal.slutt_dato + 'T12:00:00').toLocaleDateString('nb-NO', { day: 'numeric', month: 'short' }) : ''}</p></div></div>
+    ${cWeekHtml()}
     <div class="ccard"><h3>Mitt snitt <small>dag 1–${cDays()}</small></h3>${cStatsHtml(me.id)}</div>
     <div class="ccard"><h3>Siste turer <small>trykk for å endre</small></h3>${mine.map(e => cEntryHtml(e, true)).join('') || '<p class="muted" style="margin:0">Ingenting logget ennå. Trykk «+ Logg tur».</p>'}</div>`;
 }
