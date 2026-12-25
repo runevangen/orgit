@@ -743,13 +743,13 @@ function showOnboarding() {
 }
 /* ---------- Medlemmer ---------- */
 async function showMembers() {
-  const m = showModal('<h2>Medlemmer</h2><p style="color:var(--muted)">Laster …</p>');
+  const m = showModal(`<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p style="color:var(--muted)">Laster …</p>`);
   const load = async () => {
     const { data, error } = await sb.rpc('oppg_medlemmer_liste', { p_tavle: boardId });
-    if (error) { m.innerHTML = `<h2>Medlemmer</h2><p class="err">${esc(error.message)}</p><div class="bar"><span></span><button class="btn primary" id="mmX">Lukk</button></div>`; $('#mmX', m).onclick = closeModal; return; }
+    if (error) { m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p><p class="err">${esc(error.message)}</p><div class="bar"><span></span><button class="btn primary" id="mmX">Lukk</button></div>`; $('#mmX', m).onclick = closeModal; return; }
     const list = (data || []).slice().sort((a, b) => (a.ventende - b.ventende) || String(a.navn || a.epost).localeCompare(String(b.navn || b.epost), 'nb'));
     const meRow = list.find(x => x.user_id && x.user_id === authUid), iAmOwner = meRow && meRow.rolle === 'eier', ROLL = { eier: 'Eier', redaktor: 'Redaktør' };
-    m.innerHTML = `<h2>Medlemmer</h2>
+    m.innerHTML = `<h2>Medlemmer: ${esc((boards.find(x => x.id === boardId) || {}).navn || '')}</h2><p class="muted" style="margin:0 0 8px;font-size:13px">Gjelder bare denne tavlen. Bytt tavle øverst for å se andre.</p>
       <div style="max-height:44vh;overflow:auto">${list.map((x, i) => `<div class="grw" style="margin-bottom:6px">${x.ventende ? '<span class="gav" style="background:var(--muted)">✉</span>' : avatar({ navn: x.navn || x.epost, farge: x.farge || '#98a2b3' }, 34)}
         <div class="gname" style="cursor:default">${esc(x.navn || x.epost)}${x.user_id === authUid ? '<small>deg</small>' : ''}<br><small style="margin-left:0">${esc(x.navn ? x.epost : '')}${x.ventende ? 'Venter på innlogging · ' : x.navn ? ' · ' : ''}${ROLL[x.rolle]}</small></div>
         ${iAmOwner && !x.ventende && x.user_id !== authUid ? `<select data-mr="${x.user_id}" aria-label="Rolle" style="width:auto"><option value="redaktor" ${x.rolle === 'redaktor' ? 'selected' : ''}>Redaktør</option><option value="eier" ${x.rolle === 'eier' ? 'selected' : ''}>Eier</option></select>` : ''}
