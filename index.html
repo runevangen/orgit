@@ -594,7 +594,7 @@ const COLORS = ['#4f7cff','#e5484d','#f5871f','#12b76a','#7a5af8','#0ba5ec','#d4
 const STEP = 1000;
 
 let me = null, users = [], boards = [], boardId = null, cols = [], cards = [];
-let chalBoard = null, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
+let chalStartChecked = false, chalBoard = null, chal = null, logg = [], chalOpen = false, cTab = 'idag', cMonth = '', cSel = '', cWho = '', cSort = 'snitt', chalOwner = null, pending = [], gUnpOpen = true, gAddOpen = false, gFilOpen = false, gUq = '', gUg = '', gUs = '';
 let gSort = (function () { try { return localStorage.getItem('oppg_gsort') || 'navn'; } catch (e) { return 'navn'; } })(), authMode = false, authUid = null, elements = [], gScale = (window.innerWidth >= 1000 ? 1.3 : 1), relations = [], gConf = new Set(), tableTypes = [], gView = 'plan', guests = [], program = [], tables = [], groups = [], gGrp = '', gNewGrp = '',  guestsOpen = false, gTab = 'liste', gFilter = '', gQuery = '', query = '', fPrio = '', fLabel = '', fUser = '', fDue = '', activity = [], files = [], archCols = [], onlyMine = false, dragging = false, lastDrop = 0, openCardId = null, channel = null, loadTimer = null;
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -816,6 +816,7 @@ async function loadBoard() {
   render();
   if (guestsOpen && !(document.activeElement && document.activeElement.closest && document.activeElement.closest('#guests input, #guests select'))) renderGuests();
   if (chalOpen) renderChal();
+  if (!chalStartChecked) { chalStartChecked = true; if (authMode && chal && !cards.length && !guests.length && !guestsOpen && !chalOpen) openChal(); }
 }
 function scheduleLoad() {
   clearTimeout(loadTimer);
