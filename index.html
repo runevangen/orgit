@@ -794,6 +794,7 @@ async function createBoard(navn, silent) {
 async function loadBoard() {
   if (!boardId) return;
   if (typeof chalBoard !== 'undefined' && chalBoard !== boardId) { chalOwner = null; chalBoard = boardId; }
+  const prevLogg = new Set(logg.map(x => x.id));
   const [c, k, g, t, gr, ty, rl, el, pg, ch, lg] = await Promise.all([
     sb.from('oppg_kolonner').select('*').eq('tavle_id', boardId).order('posisjon'),
     sb.from('oppg_kort').select('*').eq('tavle_id', boardId).order('posisjon'),
@@ -808,7 +809,7 @@ async function loadBoard() {
     sb.from('oppg_logg').select('*').eq('tavle_id', boardId).order('dato')
   ]);
   if (fail(c.error) || fail(k.error)) return;
-  if (!g.error) { const allG = g.data || []; guests = allG.filter(x => x.godkjent !== false); pending = allG.filter(x => x.godkjent === false); allG.forEach(x => { x.antall = 1; }); } if (!t.error) tables = t.data || []; if (!gr.error) groups = gr.data || []; if (!ty.error) tableTypes = ty.data || []; if (!rl.error) relations = rl.data || []; if (!el.error) elements = el.data || []; if (!pg.error) program = pg.data || []; if (!ch.error) chal = ch.data || null; if (!lg.error) logg = lg.data || [];
+  if (!g.error) { const allG = g.data || []; guests = allG.filter(x => x.godkjent !== false); pending = allG.filter(x => x.godkjent === false); allG.forEach(x => { x.antall = 1; }); } if (!t.error) tables = t.data || []; if (!gr.error) groups = gr.data || []; if (!ty.error) tableTypes = ty.data || []; if (!rl.error) relations = rl.data || []; if (!el.error) elements = el.data || []; if (!pg.error) program = pg.data || []; if (!ch.error) chal = ch.data || null; if (!lg.error) { logg = lg.data || []; if (chalOpen && me && prevLogg.size) { const nye = logg.filter(x => !prevLogg.has(x.id) && x.person_id !== me.id); if (nye.length) { const x = nye[nye.length - 1]; toast('🏅 ' + cName(x.person_id) + ' logget ' + cHM(x.minutter) + (nye.length > 1 ? ' (+' + (nye.length - 1) + ' til)' : ''), 4000); } } }
   const allCols = c.data || []; cols = allCols.filter(x => !x.arkivert); archCols = allCols.filter(x => x.arkivert); cards = k.data || [];
   if (authMode) await loadUsers();
   await loadActivity(); await loadFiles(); await signBoardImages();

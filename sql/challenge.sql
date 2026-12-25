@@ -36,3 +36,6 @@ drop policy if exists oppg_logg_skriv on public.oppg_logg;
 create policy oppg_logg_skriv on public.oppg_logg for all to authenticated
   using (public.oppg_er_medlem(tavle_id) and public.oppg_er_meg(person_id))
   with check (public.oppg_er_medlem(tavle_id) and public.oppg_er_meg(person_id));
+
+-- Sanntid: slik at stillingen oppdateres hos alle uten å laste siden på nytt
+alter publication supabase_realtime add table public.oppg_logg, public.oppg_challenge, public.oppg_program;
