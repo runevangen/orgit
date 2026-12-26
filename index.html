@@ -1433,24 +1433,25 @@ function cStillHtml() {
 function editLogg(id, dato) {
   const e = id ? logg.find(x => x.id === id) : null, t = cToday();
   const m = showModal(`<h2>${e ? 'Endre tur' : 'Logg tur'}</h2>
-    <div class="two"><div class="field"><label for="lT">Tid (minutter)</label><input id="lT" type="number" inputmode="numeric" min="1" max="1440" placeholder="45" value="${e ? e.minutter : ''}"></div>
+    <div class="two"><div class="field"><label for="lH">Tid</label><div style="display:flex;gap:6px;align-items:center"><input id="lH" type="number" inputmode="numeric" min="0" max="24" placeholder="0" value="${e && e.minutter >= 60 ? Math.floor(e.minutter / 60) : ''}" aria-label="Timer"><span class="muted">t</span><input id="lM" type="number" inputmode="numeric" min="0" max="1440" placeholder="45" value="${e ? (e.minutter % 60 || (e.minutter < 60 ? e.minutter : '')) : ''}" aria-label="Minutter"><span class="muted">min</span></div></div>
     <div class="field"><label for="lK">Lengde (km, valgfritt)</label><input id="lK" inputmode="decimal" placeholder="4,5" value="${e && e.km != null ? String(e.km).replace('.', ',') : ''}"></div></div>
     <div class="two"><div class="field"><label for="lD">Dato</label><input id="lD" type="date" min="${chal.start_dato}" max="${t}" value="${e ? e.dato : (dato || t)}"></div>
     <div class="field"><label for="lY">Type</label><select id="lY">${Object.entries(CTYPES).map(([k, v]) => `<option value="${k}" ${(e ? e.type : 'gaa') === k ? 'selected' : ''}>${v[0]} ${v[1]}</option>`).join('')}</select></div></div>
     <div class="clive" id="lLive"></div>
     <div class="field"><label for="lN">Notat (valgfritt)</label><input id="lN" maxlength="300" value="${esc(e ? e.notat || '' : '')}" placeholder="Rundt vannet"></div>
     <div class="row">${e ? '<button class="btn danger" id="lDel" type="button">Slett</button>' : ''}<span style="flex:1"></span><button class="btn" id="lCan" type="button">Avbryt</button><button class="btn primary" id="lSave" type="button">Lagre</button></div>`);
+  const lMin = () => (parseInt($('#lH', m).value, 10) || 0) * 60 + (parseInt($('#lM', m).value, 10) || 0);
   const live = () => {
-    const mi = parseInt($('#lT', m).value, 10) || 0, km = parseFloat(($('#lK', m).value || '').replace(',', '.')), d = $('#lD', m).value;
+    const mi = lMin(), km = parseFloat(($('#lK', m).value || '').replace(',', '.')), d = $('#lD', m).value;
     const other = d ? logg.filter(x => x.person_id === me.id && x.dato === d && (!e || x.id !== e.id)).reduce((a, x) => a + x.minutter, 0) : 0, tot = other + mi;
     $('#lLive', m).innerHTML = (km > 0 && mi > 0 ? `Fart <b>${cNum(km / (mi / 60))} km/t</b> · tempo <b>${cNum(mi / km)} min/km</b><br>` : '') + `Dagen blir <b>${tot} min</b> ${tot >= chal.mal_min ? '✅ målet er nådd' : '· mangler ' + (chal.mal_min - tot) + ' min'}`;
   };
-  ['#lT', '#lK', '#lD'].forEach(q => $(q, m).addEventListener('input', live)); live();
+  ['#lH', '#lM', '#lK', '#lD'].forEach(q => $(q, m).addEventListener('input', live)); live();
   $('#lCan', m).onclick = closeModal;
   if (e) $('#lDel', m).onclick = async () => { if (!confirm('Slette denne turen?')) return; const { error } = await sb.from('oppg_logg').delete().eq('id', e.id); if (fail(error)) return; logg = logg.filter(x => x.id !== e.id); closeModal(); renderChal(); };
   $('#lSave', m).onclick = async () => {
-    const minutter = parseInt($('#lT', m).value, 10), kmv = parseFloat(($('#lK', m).value || '').replace(',', '.')), d = $('#lD', m).value;
-    if (!(minutter > 0 && minutter <= 1440)) { $('#lT', m).focus(); return toast('Skriv antall minutter'); }
+    const minutter = lMin(), kmv = parseFloat(($('#lK', m).value || '').replace(',', '.')), d = $('#lD', m).value;
+    if (!(minutter > 0 && minutter <= 1440)) { $('#lM', m).focus(); return toast('Skriv tid, for eksempel 1 t 29 min'); }
     if (!d || d > t || d < chal.start_dato) return toast('Velg en dato i perioden');
     const row = { minutter, km: kmv > 0 ? Math.min(999, Math.round(kmv * 100) / 100) : null, dato: d, type: $('#lY', m).value, notat: $('#lN', m).value.trim() || null };
     if (e) { const { error } = await sb.from('oppg_logg').update(row).eq('id', e.id); if (fail(error)) return; Object.assign(e, row); }
